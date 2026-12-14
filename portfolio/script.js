@@ -924,13 +924,26 @@
     return value.replace(/^@/, '').trim();
   }
   function lcNumber(value) { return Number.isFinite(Number(value)) ? Number(value).toLocaleString() : '—'; }
+  function setSyncStatus(id, message, state = '') {
+    const node = $(`#${id}`); if (!node) return;
+    node.className = `sync-status${state ? ` is-${state}` : ''}`;
+    node.innerHTML = `<span class="sync-dot"></span>${escapeHTML(message)}`;
+  }
   function lcRequest(query, variables) {
     const params = new URLSearchParams({ query, variables: JSON.stringify(variables) });
     const url = `https://proxy.cors.dev/https://leetcode.com/graphql?${params.toString()}`;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 18000);
-    return fetch(url, { method: 'GET', signal: controller.signal, headers: { Accept: 'application/json' } })
-      .then(async (response) => { if (!response.ok) throw new Error(`LeetCode data service returned ${response.status}.`); return response.json(); })
+    return fetch(url, { method: 'GET', credentials: 'omit', signal: controller.signal, headers: { Accept: 'application/json' } })
+      .then(async (response) => {
+        const body = await response.text();
+        if (!response.ok) {
+          const reason = response.headers.get('X-Cors-Error');
+          throw new Error(`LeetCode data service returned ${response.status}${reason ? ` (${reason})` : ''}.`);
+        }
+        try { return JSON.parse(body); }
+        catch { throw new Error('LeetCode data service returned a non-JSON response. Try again later or check the deployed script.'); }
+      })
       .finally(() => window.clearTimeout(timeout));
   }
   const LEETCODE_PROFILE_QUERY = `query portfolioProfile($username: String!, $limit: Int!) {
